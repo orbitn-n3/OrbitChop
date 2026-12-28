@@ -2,6 +2,8 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include <cstdio>
+#include <limits>
+#include <unistd.h>
 using namespace juce;
 static int checks = 0;
 #define CHECK(c) do { ++checks; if (!(c)) { std::printf ("FAIL line %d: %s\n", __LINE__, #c); std::exit (1); } } while (0)
@@ -11,10 +13,53 @@ static void pump (int ms) { const auto end = Time::getMillisecondCounter() + (ui
 static void shot (AudioProcessorEditor& e, const File& f)
 { pump (120); auto img = e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f); f.deleteFile(); FileOutputStream o (f); PNGImageFormat().writeImageToStream (img, o); }
 
+// Damaged or made-up projects and audio files must neither hang nor crash the host. which: 0 all, 1 tempo, 2 tempo source, 3 parameters, 4 audio files
+static void hostile (const File& out, int which)
+{
+    alarm (60);      // a hang ends the check instead of waiting forever
+    const File f (out.getChildFile ("tmp-hostile.wav")); f.deleteFile();
+    { AudioBuffer<float> b (2, 48000); for (int i = 0; i < 48000; ++i) for (int c = 0; c < 2; ++c) b.setSample (c, i, 0.3f * std::sin (0.05f * (float) i));
+      std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (new FileOutputStream (f), 48000, 2, 24, {}, 0)); w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+    Host host; PadChopProcessor q; q.setPlayHead (&host); q.setRateAndBufferSizeDetails (48000, 512); q.prepareToPlay (48000, 512); std::unique_ptr<AudioProcessorEditor> e (q.createEditor());
+    q.load (f); pump (500); MemoryBlock good; q.getStateInformation (good);
+    auto process = [&] { AudioBuffer<float> b (2, 512); b.clear(); MidiBuffer m; m.addEvent (MidiMessage::noteOn (1, 36, (uint8) 100), 0); q.processBlock (b, m); for (int i = 0; i < 512; ++i) CHECK (std::isfinite (b.getSample (0, i))); };
+    auto open = [&] (const std::function<void (XmlElement&, XmlElement&)>& change) { auto x = AudioProcessor::getXmlFromBinary (good.getData(), (int) good.getSize()); change (*x, *x->getChildByName ("Chops")); MemoryBlock m; AudioProcessor::copyXmlToBinary (*x, m); q.setStateInformation (m.getData(), (int) m.getSize()); process(); pump (400); process(); };
+    auto value = [] (XmlElement& x, const char* id, const char* v) { for (auto* c : x.getChildIterator()) if (c->getStringAttribute ("id") == id) c->setAttribute ("value", v); };
+    if (which == 0 || which == 1) for (auto* bpm : { "inf", "-inf", "nan", "1e308", "1e-320", "-40" })
+    {
+        open ([&] (XmlElement& x, XmlElement& c) { value (x, "tempo", "1"); c.setAttribute ("bpm", bpm); });
+        CHECK (std::isfinite (q.sampleBpm()) && q.sampleBpm() >= 0 && q.sampleBpm() <= 400); CHECK (q.lengthRatio() >= 0.125 && q.lengthRatio() <= 8);
+    }
+    if (which == 0 || which == 1) for (double h : { std::numeric_limits<double>::infinity(), 1e-320, 1e308, std::numeric_limits<double>::quiet_NaN(), -3.0 }) { q.setSampleBpm (100); q.set ("tempo", 1); q.hostBpm = h; CHECK (q.lengthRatio() >= 0.125 && q.lengthRatio() <= 8); }
+    if (which == 0 || which == 2) for (int from : { -1, 4, 99, 1 << 30, std::numeric_limits<int>::min() })
+    {
+        open ([&] (XmlElement&, XmlElement& c) { c.setAttribute ("bpm", 90); c.setAttribute ("bpmFrom", from); });
+        CHECK (q.bpmFrom() >= PadChopProcessor::unknown && q.bpmFrom() <= PadChopProcessor::typed);
+    }
+    if (which == 0 || which == 3) for (auto* v : { "nan", "inf", "-inf", "1e300", "text" })
+    {
+        open ([&] (XmlElement& x, XmlElement& c) { for (auto* p : x.getChildIterator()) if (p->hasAttribute ("value")) p->setAttribute ("value", v); c.setAttribute ("slices", String ("-9:2000000000:") + v + ":" + v + ":" + v + ":" + v + ":" + v + ":" + v + ":" + v + ":1 99999999999:x"); });
+        for (auto* id : { "pitch", "fine", "flex", "tempo", "velocity", "gain", "swing", "tapMs" }) CHECK (std::isfinite (q.get (id)));
+        CHECK (std::isfinite (q.lengthRatio()) && std::isfinite (q.totalPitch()));
+    }
+    if (which == 0 || which == 4)
+    {
+        q.setStateInformation (good.getData(), (int) good.getSize()); pump (300); CHECK (q.engine.snapshot().length == 48000);
+        MemoryBlock wav; f.loadFileAsData (wav); auto at = [&] (const char* id) { for (size_t i = 0; i + 8 < wav.getSize(); ++i) if (std::memcmp ((char*) wav.getData() + i, id, 4) == 0) return i; return (size_t) 0; };
+        const auto fmt = at ("fmt "), data = at ("data"); CHECK (fmt > 0 && data > 0);
+        auto file = [&] (const char* name, uint32 rate, uint32 bytes) { MemoryBlock m (wav); auto* d = (char*) m.getData(); const uint32 r = ByteOrder::swapIfBigEndian (rate), n = ByteOrder::swapIfBigEndian (bytes); std::memcpy (d + fmt + 12, &r, 4); if (bytes) std::memcpy (d + data + 4, &n, 4); const auto g = out.getChildFile (name); g.replaceWithData (d, m.getSize()); q.load (g); pump (600); g.deleteFile(); return q.engine.snapshot(); };
+        CHECK (file ("tmp-h1.wav", 48000, 0x7ffffff0).length <= 48000 + 64);          // claims two gigabytes, holds one second
+        q.load (f); pump (400); for (uint32 rate : { 0u, 1u, 100u, 0x7fffffffu, 0xffffffffu }) { q.message = {}; const auto v = file ("tmp-h2.wav", rate, 0); CHECK (v.audio == nullptr || (v.audio->rate >= 8000 && v.audio->rate <= 384000)); CHECK (q.message.isNotEmpty() || (v.audio != nullptr && v.length <= 48000 + 64)); process(); }      // refused, or read with sane values
+    }
+    e = nullptr; f.deleteFile(); alarm (0);
+}
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI gui;
     const File out (File::getCurrentWorkingDirectory().getChildFile (String::fromUTF8 (argv[1]))); out.createDirectory();
+    if (argc > 3 && String (argv[2]) == "hostile") { hostile (out, String (argv[3]).getIntValue()); std::printf ("OK %d checks\n", checks); return 0; }
+    hostile (out, 0);
     constexpr double sr = 48000; constexpr int block = 512;
     PadChopProcessor p; Host host; p.setPlayHead (&host);
     AudioProcessor::BusesLayout l; l.inputBuses.add (AudioChannelSet::stereo()); l.outputBuses.add (AudioChannelSet::stereo());

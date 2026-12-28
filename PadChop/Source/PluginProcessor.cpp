@@ -239,7 +239,7 @@ void PadChopProcessor::listen (const juce::AudioBuffer<float>& side, int channel
 
 void PadChopProcessor::analyse (AudioPtr a, double knownBpm, BpmFrom source)
 {
-    detectedKey = {}; bpm = knownBpm; from = source;
+    knownBpm = usableBpm (knownBpm); detectedKey = {}; bpm = knownBpm; from = source;
     juce::WeakReference<PadChopProcessor> self (this);
     pool.addJob ([self, a, knownBpm]
     {
@@ -253,14 +253,15 @@ void PadChopProcessor::analyse (AudioPtr a, double knownBpm, BpmFrom source)
 double PadChopProcessor::lengthRatio() const
 {
     double r = tempoMode() == byHand ? get ("flex") * 0.01 : 1.0;
-    if (tempoMode() == followLogic && bpm > 0 && hostBpm > 0)
+    const double host = hostBpm;
+    if (tempoMode() == followLogic && bpm > 0 && host >= 1 && host <= 1000)      // also false for NaN
     {
-        double t = bpm / hostBpm;
+        double t = bpm / host;
         while (t > 1.42) t *= 0.5;              // 70 and 140 count as the same tempo
         while (t < 0.71) t *= 2.0;
         r *= t;
     }
-    return juce::jlimit (0.125, 8.0, r);
+    return std::isfinite (r) ? juce::jlimit (0.125, 8.0, r) : 1.0;
 }
 
 void PadChopProcessor::updateWarp()
@@ -282,7 +283,8 @@ void PadChopProcessor::updateWarp()
     juce::WeakReference<PadChopProcessor> self (this);
     warpPool.addJob ([self, stop, a = v.audio, semis, ratio]
     {
-        Warp w; w.audio = stretch (*a, semis, ratio, *stop); w.source = a.get(); w.semis = semis; w.ratio = ratio;
+        Warp w; w.source = a.get(); w.semis = semis; w.ratio = ratio;
+        try { w.audio = stretch (*a, semis, ratio, *stop); } catch (const std::bad_alloc&) {}      // reported below
         juce::MessageManager::callAsync ([self, stop, w, a]
         {
             if (self == nullptr || *stop) return;
@@ -359,11 +361,18 @@ void PadChopProcessor::load (const juce::File& file, std::vector<Slice> slices, 
     pool.addJob ([this, self, file, slices, knownBpm, source]
     {
         AudioPtr a; bool cut = false;
-        if (std::unique_ptr<juce::AudioFormatReader> r { formats.createReaderFor (file) })
+        try
         {
-            const auto limit = (juce::int64) (r->sampleRate * kMaxSeconds);
-            const int n = (int) std::min (limit, r->lengthInSamples);
-            cut = r->lengthInSamples > limit;
+        std::unique_ptr<juce::AudioFormatReader> r { formats.createReaderFor (file) };
+        if (r != nullptr && r->sampleRate >= 8000 && r->sampleRate <= 384000)       // the header may say anything
+        {
+            auto length = r->lengthInSamples;
+            const auto type = r->getFormatName();
+            if (type.startsWith ("WAV") || type.startsWith ("AIFF"))                // uncompressed: no longer than the file itself
+                length = std::min (length, file.getSize() * 8 / std::max (1, (int) (r->bitsPerSample * r->numChannels)));
+            const auto limit = (juce::int64) (std::min (r->sampleRate, 192000.0) * kMaxSeconds);
+            const int n = (int) juce::jlimit ((juce::int64) 0, limit, length);
+            cut = length > limit;
             juce::AudioBuffer<float> b (2, std::max (1, n));
             b.clear();
             if (n > 0 && r->read (&b, 0, n, 0, true, true))
@@ -375,6 +384,8 @@ void PadChopProcessor::load (const juce::File& file, std::vector<Slice> slices, 
                 a->length = n;
             }
         }
+        }
+        catch (const std::bad_alloc&) { a = nullptr; }                              // shown as "Cannot read this file"
         juce::MessageManager::callAsync ([self, a, file, slices, cut, knownBpm, source]
         {
             if (self == nullptr || self->sourceFile != file) return;
@@ -465,6 +476,8 @@ void PadChopProcessor::setStateInformation (const void* data, int size)
         slices.push_back (x);
     }
     state.removeChild (chops, nullptr);
+    for (int i = state.getNumChildren(); --i >= 0;)              // a setting that is not a number goes back to its default
+        if (const auto c = state.getChild (i); c.hasProperty ("value") && ! std::isfinite ((double) c["value"])) state.removeChild (i, nullptr);
     auto old = [&state] (const char* id, double otherwise) { const auto c = state.getChildWithProperty ("id", id); return c.isValid() ? (double) c["value"] : otherwise; };
     const bool followed = old ("follow", 0) > 0.5, flexed = std::abs (old ("flex", 100) - 100) > 0.05;
     params.replaceState (state);
@@ -473,7 +486,11 @@ void PadChopProcessor::setStateInformation (const void* data, int size)
     {
         set ("keepLength", 0); set ("velocity", 0.5f);
     }
-    if (path.isNotEmpty() && juce::File::isAbsolutePath (path)) load (juce::File (path), slices, chops["bpm"], chops.hasProperty ("bpmFrom") ? (BpmFrom) (int) chops["bpmFrom"] : detected);
+    if (path.isNotEmpty() && juce::File::isAbsolutePath (path)) 
+    {
+        const int source = chops.getProperty ("bpmFrom", (int) detected);
+        load (juce::File (path), slices, chops["bpm"], source >= unknown && source <= typed ? (BpmFrom) source : detected);
+    }
 }
 
 juce::AudioProcessorEditor* PadChopProcessor::createEditor() { return new PadChopEditor (*this); }

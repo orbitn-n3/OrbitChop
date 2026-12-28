@@ -49,7 +49,7 @@ public:
     void   listenForKey();                            // finds the song's key from the side-chain
     bool   isListening() const                        { return listening; }
     double sampleBpm() const                          { return bpm; }
-    void   setSampleBpm (double b)                    { bpm = juce::jlimit (0.0, 400.0, b); from = typed; }
+    void   setSampleBpm (double b)                    { bpm = usableBpm (b); from = typed; }
     double lengthRatio() const;
     enum Tempo { original, followLogic, byHand };     // one choice, like the Warp control of an MPC: Off, Seq or a percentage
     Tempo  tempoMode() const                          { return (Tempo) (int) get ("tempo"); }
@@ -90,6 +90,7 @@ private:
     void updateKeys();
     void analyse (padchop::AudioPtr, double knownBpm, BpmFrom);
     BpmFrom from = unknown;
+    static double usableBpm (double b)                { return std::isfinite (b) ? juce::jlimit (0.0, 400.0, b) : 0.0; }      // 0: not known
     void listen (const juce::AudioBuffer<float>&, int channels, int n);
 
     double bpm = 0;

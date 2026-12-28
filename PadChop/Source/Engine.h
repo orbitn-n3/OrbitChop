@@ -51,6 +51,17 @@ struct Slice
     float attackMs = 0, releaseMs = 0;
     bool  reverse = false;
     int endOr (int next) const { return end > start ? end : next; }
+
+    // Saved projects can be damaged: brings every value back to something playable
+    void sanitise (int length)
+    {
+        auto fix = [] (float& x, float lo, float hi, float otherwise) { x = std::isfinite (x) ? std::clamp (x, lo, hi) : otherwise; };
+        fix (tune, -48, 48, 0); fix (levelDb, -60, 24, 0); fix (pan, -1, 1, 0); fix (cutoff, 0, 1, 1); fix (reso, 0, 1, 0);
+        fix (attackMs, 0, 10000, 0); fix (releaseMs, 0, 10000, 0);
+        start = std::clamp (start, 0, std::max (0, length - 1));
+        end = end > start ? std::min (end, length) : -1;
+        if (end <= start) end = -1;
+    }
 };
 
 // The whole sample re-rendered at another pitch and/or tempo
@@ -237,7 +248,8 @@ public:
             stopEverything();
             warp = {}; oldWarp = {};
             count = 0;
-            for (auto& s : newSlices) if (count < kMaxSlices) slices[(size_t) count++] = s;
+            for (auto& s : newSlices) if (count < kMaxSlices) { slices[(size_t) count] = s; slices[(size_t) count++].sanitise (lengthLocked()); }
+            std::stable_sort (slices.begin(), slices.begin() + count, [] (const Slice& x, const Slice& y) { return x.start < y.start; });
             selected = count > 0 ? 0 : -1;
         }                               // the old audio is freed here, outside the lock
     }

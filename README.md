@@ -15,7 +15,7 @@ A free sampler for Logic Pro that you chop by playing pads while the music runs,
 
 Built for macOS 11 or later, Apple silicon and Intel.
 
-1. Download `PadChop-0.9.0.pkg` from [Releases](https://github.com/orbitn-n3/PadChop/releases).
+1. Download `PadChop-0.9.1.pkg` from [Releases](https://github.com/orbitn-n3/PadChop/releases).
 2. Save your project and quit Logic Pro.
 3. Open the installer. It is not notarized by Apple yet, so macOS stops it: go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
 4. If you do not own an MPC Studio 2, you can leave that part out in the installer.

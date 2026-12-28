@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 # Must come before project(), which otherwise fixes the target to the Mac that builds it
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
-project(PadChop VERSION 0.9.0 LANGUAGES C CXX OBJC OBJCXX)
+project(PadChop VERSION 0.9.1 LANGUAGES C CXX OBJC OBJCXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 

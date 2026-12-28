@@ -1,6 +1,7 @@
 #include "../Source/Engine.h"
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 using namespace padchop;
 static int checks = 0;
 #define CHECK(c) do { ++checks; if (!(c)) { std::printf ("FAIL line %d: %s\n", __LINE__, #c); std::exit (1); } } while (0)
@@ -193,6 +194,22 @@ int main()
         std::atomic<bool> stop { false }; std::thread ui ([&] { while (! stop) { auto v = g.e.snapshot(); g.e.snapTappedSlices (true); } });
         std::vector<Event> taps; for (int i = 0; i < 60; ++i) taps.push_back (Rig::on (2000 + i * 12000, i % 16));
         g.run (48000 * 16, taps); stop = true; ui.join(); CHECK (g.e.snapshot().count == 60);
+    }
+    {   // chops from a damaged project: whatever the numbers are, every pad stays inside the audio and the sound stays finite
+        const float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN(); std::vector<Slice> bad;
+        auto add = [&] (int a, int b, float x, bool rev) { Slice s; s.start = a; s.end = b; s.tune = s.levelDb = s.pan = s.cutoff = s.reso = s.attackMs = s.releaseMs = x; s.reverse = rev; bad.push_back (s); };
+        for (float x : { 0.0f, inf, -inf, nan, 1.0e30f, -1.0e30f }) for (bool rev : { false, true }) { add (-5000, 1 << 30, x, rev); add (std::numeric_limits<int>::max(), std::numeric_limits<int>::min(), x, rev); add (30000, 100, x, rev); add (std::numeric_limits<int>::min(), 5, x, rev); }
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            Rig g; g.s.mono = false; g.e.setAudio (pass ? make (x) : make (std::vector<float> (1, 0.5f)), bad); auto v = g.e.snapshot(); CHECK (v.count == (int) bad.size());
+            for (int i = 0; i < v.count; ++i) { const auto& s = v.slices[(size_t) i]; CHECK (s.start >= 0 && s.start < v.length); CHECK (s.end == -1 || (s.end > s.start && s.end <= v.length)); CHECK (i == 0 || v.slices[(size_t) i - 1].start <= s.start);
+                for (float y : { s.tune, s.levelDb, s.pan, s.cutoff, s.reso, s.attackMs, s.releaseMs }) CHECK (std::isfinite (y)); }
+            for (int i = 0; i < v.count; ++i) g.run (2048, { Rig::on (0, i) });
+            for (float y : g.outL) CHECK (std::isfinite (y));
+            CHECK (Engine::bounce (v, {}, 0, g.s)[0].size() < 48000 * 60);
+        }
+        Slice good; good.start = 100; good.end = 9000; good.tune = -7.25f; good.levelDb = 6; good.pan = -1; good.cutoff = 0.3f; good.attackMs = 900; good.releaseMs = 2000; good.reverse = true;
+        Rig g; g.e.setAudio (make (x), { good }); const auto s = g.e.snapshot().slices[0]; CHECK (s.start == 100 && s.end == 9000 && s.tune == -7.25f && s.levelDb == 6 && s.pan == -1 && s.cutoff == 0.3f && s.attackMs == 900 && s.releaseMs == 2000 && s.reverse);
     }
     {   // empty engine is safe
         Rig g; g.run (512, { Rig::on (0, 0), Rig::cc (1, cmdTrimStart, 70), Rig::cc (2, cmdPlay, 1), Rig::cc (3, cmdDelete, 1) }); g.e.snapTappedSlices (true); CHECK (g.e.snapshot().count == 0);

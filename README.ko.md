@@ -17,7 +17,7 @@
 
 macOS 11 이상, Apple 실리콘과 Intel을 지원하도록 만들었습니다.
 
-1. [Releases](https://github.com/orbitn-n3/PadChop/releases)에서 `PadChop-0.9.0.pkg`를 내려받습니다.
+1. [Releases](https://github.com/orbitn-n3/PadChop/releases)에서 `PadChop-0.9.1.pkg`를 내려받습니다.
 2. 프로젝트를 저장하고 Logic Pro를 종료합니다.
 3. 설치 파일을 엽니다. 아직 Apple 공증을 받지 않아 macOS가 막습니다. **시스템 설정 > 개인정보 보호 및 보안** 맨 아래에서 **그래도 열기**를 누르세요.
 4. MPC Studio 2가 없으면 설치 화면에서 그 항목을 빼도 됩니다.
