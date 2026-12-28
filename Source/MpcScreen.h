@@ -1,4 +1,4 @@
-// Shows PadChop on the MPC Studio mk2's display (upper 160 x 60; the control surface script owns the rest).
+// Shows OrbitChop on the MPC Studio mk2's display (upper 160 x 60; the control surface script owns the rest).
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Engine.h"
@@ -9,7 +9,7 @@ class MpcScreen
 public:
     static constexpr int W = 160, H = 60;
 
-    static juce::Image render (const padchop::Engine::Snapshot& v, bool chopMode, bool keys = false, double pitch = 0, bool padStarts = true, bool warped = false)
+    static juce::Image render (const orbitchop::Engine::Snapshot& v, bool chopMode, bool keys = false, double pitch = 0, bool padStarts = true, bool warped = false)
     {
         using juce::Colour; using juce::String;
         auto utf = [] (const char* s) { return String::fromUTF8 (s); };
@@ -21,10 +21,10 @@ public:
         String title; Colour c (palette[2]);
         if (v.armed)          { title = tr ("Ready to record"); c = Colour (palette[9]); }
         else if (v.recording) { title = utf ("● ") + tr ("Record"); c = Colour (palette[9]); }
-        else if (v.length == 0) title = "PadChop";
+        else if (v.length == 0) title = "OrbitChop";
         else if (keys)        { title = tr ("16 level tune"); c = Colour (palette[6]); }
         else if (chopMode)    { title = tr ("Chopping"); c = Colour (palette[6]); }
-        else                    title = v.selected >= 0 ? tr ("Chop") + " " + String (v.selected + 1) : String ("PadChop");
+        else                    title = v.selected >= 0 ? tr ("Chop") + " " + String (v.selected + 1) : String ("OrbitChop");
         g.setFont (font (13)); g.setColour (c); g.drawText (title, 5, 1, 80, 15, juce::Justification::centredLeft);
         g.setColour (Colour (palette[2]));
         if (v.audio != nullptr)
@@ -65,7 +65,7 @@ public:
             const double s0 = from + i * span / W, s1 = juce::jmin ((double) v.length, s0 + span / W);
             if (s0 >= v.length) break;
             float p = 0;
-            for (int k = (int) s0 / padchop::kPeakHop; k <= juce::jmin ((int) pk.size() - 1, (int) s1 / padchop::kPeakHop); ++k) p = juce::jmax (p, pk[(size_t) k]);
+            for (int k = (int) s0 / orbitchop::kPeakHop; k <= juce::jmin ((int) pk.size() - 1, (int) s1 / orbitchop::kPeakHop); ++k) p = juce::jmax (p, pk[(size_t) k]);
             const int y = juce::jmax (1, juce::roundToInt (juce::jmin (1.0f, p) * (float) h * 0.48f));
             g.fillRect (i, mid - y, 1, y * 2);
         }

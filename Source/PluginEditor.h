@@ -22,7 +22,7 @@ struct PadLook : juce::LookAndFeel_V4
 class WaveView : public juce::Component
 {
 public:
-    explicit WaveView (PadChopProcessor& p) : proc (p) {}
+    explicit WaveView (OrbitChopProcessor& p) : proc (p) {}
     void update();
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -32,15 +32,15 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseMagnify (const juce::MouseEvent&, float) override;
-    padchop::Engine::Snapshot view;
+    orbitchop::Engine::Snapshot view;
 private:
     float  xOf (double sample) const { return (float) ((sample - from) / juce::jmax (1.0, span) * getWidth()); }
     int    sampleAt (float x) const  { return (int) (from + (double) x / juce::jmax (1, getWidth()) * span); }
     int    markerAt (float x, bool& end) const;
     int    sliceAt (int sample) const;
     void   zoom (float x, double factor);
-    PadChopProcessor& proc;
-    padchop::Audio* last = nullptr;
+    OrbitChopProcessor& proc;
+    orbitchop::Audio* last = nullptr;
     double from = 0, span = 1;
     bool   whole = true, dragEnd = false;
     int    dragging = -1, held = -1;
@@ -49,17 +49,17 @@ private:
 class PadGrid : public juce::Component
 {
 public:
-    explicit PadGrid (PadChopProcessor& p) : proc (p) {}
+    explicit PadGrid (OrbitChopProcessor& p) : proc (p) {}
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
-    const padchop::Engine::Snapshot* view = nullptr;
+    const orbitchop::Engine::Snapshot* view = nullptr;
     int bank = 0;
     void tick();
 private:
-    std::array<float, padchop::kMaxSlices> glow {};
+    std::array<float, orbitchop::kMaxSlices> glow {};
     juce::Rectangle<int> cell (int pad) const;
-    PadChopProcessor& proc;
+    OrbitChopProcessor& proc;
     int held = -1;
 };
 
@@ -78,12 +78,12 @@ struct DragOut : juce::TextButton
 class PitchRow : public juce::Component
 {
 public:
-    explicit PitchRow (PadChopProcessor&);
+    explicit PitchRow (OrbitChopProcessor&);
     void retext();
-    void update (const padchop::Engine::Snapshot&);
+    void update (const orbitchop::Engine::Snapshot&);
     void resized() override;
 private:
-    PadChopProcessor& proc;
+    OrbitChopProcessor& proc;
     int selected = -1;
     juce::Label name, value;
     juce::TextButton down { "-" }, up { "+" }, all, onePad;
@@ -93,13 +93,13 @@ private:
 class TempoBar : public juce::Component
 {
 public:
-    explicit TempoBar (PadChopProcessor&);
+    explicit TempoBar (OrbitChopProcessor&);
     void retext();
-    void update (const padchop::Engine::Snapshot&);
+    void update (const orbitchop::Engine::Snapshot&);
     void resized() override;
     void paint (juce::Graphics&) override;
 private:
-    PadChopProcessor& proc;
+    OrbitChopProcessor& proc;
     juce::Label name, bpm, source, result;
     juce::TextButton half { "/2" }, twice { "x2" }, modes[3];
     juce::Slider flex;
@@ -110,13 +110,13 @@ private:
 class SimplePage : public juce::Component
 {
 public:
-    explicit SimplePage (PadChopProcessor&);
+    explicit SimplePage (OrbitChopProcessor&);
     void retext();
-    void update (const padchop::Engine::Snapshot&);
+    void update (const orbitchop::Engine::Snapshot&);
     void resized() override;
 private:
     using S = juce::AudioProcessorValueTreeState;
-    PadChopProcessor& proc;
+    OrbitChopProcessor& proc;
     PitchRow pitch;
     juce::ToggleButton match, repeat, oneShot, velocity;
     juce::ComboBox songKey, division, tone;
@@ -131,15 +131,15 @@ private:
 class PitchPage : public juce::Component
 {
 public:
-    explicit PitchPage (PadChopProcessor&);
+    explicit PitchPage (OrbitChopProcessor&);
     void retext();
-    void update (const padchop::Engine::Snapshot&);
+    void update (const orbitchop::Engine::Snapshot&);
     void resized() override;
     void paint (juce::Graphics&) override;
 private:
     using S = juce::AudioProcessorValueTreeState;
-    PadChopProcessor& proc;
-    padchop::Engine::Snapshot view;
+    OrbitChopProcessor& proc;
+    orbitchop::Engine::Snapshot view;
     PitchRow pitch;
     juce::TextButton listen;
     juce::Slider fine;
@@ -154,14 +154,14 @@ private:
 class PadPage : public juce::Component
 {
 public:
-    explicit PadPage (PadChopProcessor&);
+    explicit PadPage (OrbitChopProcessor&);
     void retext();
-    void update (const padchop::Engine::Snapshot&);
+    void update (const orbitchop::Engine::Snapshot&);
     void resized() override;
     void paint (juce::Graphics&) override;
 private:
     using S = juce::AudioProcessorValueTreeState;
-    PadChopProcessor& proc;
+    OrbitChopProcessor& proc;
     int selected = -1;
     juce::Slider level, pan, filter, in, out, swing, tap, gain;
     juce::Label title, lLevel, lPan, lFilter, lIn, lOut, lSwing, lTap, lGain, lTone;
@@ -173,11 +173,11 @@ private:
     int divider = 0;
 };
 
-class PadChopEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer
+class OrbitChopEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
-    explicit PadChopEditor (PadChopProcessor&);
-    ~PadChopEditor() override;
+    explicit OrbitChopEditor (OrbitChopProcessor&);
+    ~OrbitChopEditor() override;
     void paint (juce::Graphics&) override;
     void resized() override;
     bool isInterestedInFileDrag (const juce::StringArray&) override;
@@ -187,7 +187,7 @@ public:
 private:
     void timerCallback() override;
     void retext();
-    PadChopProcessor& proc;
+    OrbitChopProcessor& proc;
     PadLook look;
     WaveView wave;
     PadGrid  pads;

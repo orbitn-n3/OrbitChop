@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-    <title>PadChop + MPC Studio 2 for Logic Pro</title>
+    <title>OrbitChop</title>
     <!-- Installs into the home folder, so no administrator password is needed -->
     <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
-    <options customize="always" require-scripts="false" hostArchitectures="arm64,x86_64" rootVolumeOnly="true"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64" rootVolumeOnly="true"/>
     <volume-check><allowed-os-versions><os-version min="11.0"/></allowed-os-versions></volume-check>
     <welcome file="welcome.html" mime-type="text/html"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
-    <choices-outline><line choice="padchop"/><line choice="mpc"/></choices-outline>
-    <choice id="padchop" title="PadChop" description="Audio Unit instrument for chopping samples."><pkg-ref id="com.orbitn-n3.padchop.component"/></choice>
-    <choice id="mpc" title="MPC Studio 2 script" description="Lets Logic Pro use the Akai MPC Studio 2 (mk2) as a control surface."><pkg-ref id="com.orbitn-n3.padchop.mpcstudio"/></choice>
-    <pkg-ref id="com.orbitn-n3.padchop.component" version="@VERSION@">padchop.pkg</pkg-ref>
-    <pkg-ref id="com.orbitn-n3.padchop.mpcstudio" version="@VERSION@">mpc.pkg</pkg-ref>
+    <choices-outline><line choice="main"/></choices-outline>
+    <choice id="main" title="OrbitChop"><pkg-ref id="com.orbitn-n3.orbitchop"/></choice>
+    <pkg-ref id="com.orbitn-n3.orbitchop" version="@VERSION@">main.pkg</pkg-ref>
 </installer-gui-script>

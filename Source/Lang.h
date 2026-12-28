@@ -140,10 +140,16 @@ inline const std::map<juce::String, std::array<const char*, 2>>& table()
 
 inline juce::PropertiesFile& store()
 {
-    static juce::PropertiesFile f ([] { juce::PropertiesFile::Options o; o.applicationName = "PadChop"; o.filenameSuffix = "settings"; o.osxLibrarySubFolder = "Application Support"; o.folderName = "PadChop"; return o; }());
+    static juce::PropertiesFile f ([] { juce::PropertiesFile::Options o; o.applicationName = "OrbitChop"; o.filenameSuffix = "settings"; o.osxLibrarySubFolder = "Application Support"; o.folderName = "OrbitChop"; return o; }());
     return f;
 }
-inline std::atomic<int>& chosen()     { static std::atomic<int> c { juce::jlimit (0, 3, store().getIntValue ("language", 0)) }; return c; }
+inline int firstLanguage()      // the choice made while the plug-in was called PadChop still counts
+{
+    if (store().containsKey ("language")) return store().getIntValue ("language");
+    const juce::PropertiesFile old (store().getFile().getParentDirectory().getSiblingFile ("PadChop").getChildFile ("PadChop.settings"), {});
+    return old.getIntValue ("language", 0);
+}
+inline std::atomic<int>& chosen()     { static std::atomic<int> c { juce::jlimit (0, 3, firstLanguage()) }; return c; }
 inline void choose (int id)           { chosen() = id; store().setValue ("language", id); store().saveIfNeeded(); }
 inline int system()      // the Mac's language; also saved, because the MPC script reads this file
 {

@@ -1,0 +1,6 @@
+#!/bin/bash
+# OrbitChop was first released as PadChop. Both have the same plug-in code (so that old projects keep working),
+# and only one of them may be installed.
+OLD="$2/PadChop.component"; P="$OLD/Contents/Info.plist"
+if [ "$(/usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:subtype' "$P" 2>/dev/null)" = "Pchp" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:manufacturer' "$P" 2>/dev/null)" = "Glen" ]; then rm -rf "$OLD"; fi
+exit 0

@@ -2,7 +2,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
-using namespace padchop;
+using namespace orbitchop;
 static int checks = 0;
 #define CHECK(c) do { ++checks; if (!(c)) { std::printf ("FAIL line %d: %s\n", __LINE__, #c); std::exit (1); } } while (0)
 static bool near (double a, double b, double tol) { return std::abs (a - b) <= tol; }

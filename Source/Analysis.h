@@ -3,7 +3,7 @@
 #include <complex>
 #include "Engine.h"
 
-namespace padchop::analysis
+namespace orbitchop::analysis
 {
 struct Key { int tonic = -1; bool minor = false; float cents = 0, confidence = 0; bool valid() const { return tonic >= 0; } };
 

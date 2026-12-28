@@ -3,7 +3,7 @@
 #include <AudioToolbox/AudioToolbox.h>
 #include "Engine.h"
 
-namespace padchop
+namespace orbitchop
 {
 // ratio: new length / old length. Returns null when cancelled or unavailable.
 inline AudioPtr stretch (const Audio& in, double semis, double ratio, const std::atomic<bool>& cancel)

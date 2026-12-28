@@ -5,13 +5,13 @@
 #include "Analysis.h"
 #include "Lang.h"
 
-class PadChopProcessor : public juce::AudioProcessor, private juce::Timer
+class OrbitChopProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     enum BpmFrom { unknown, detected, project, typed };       // where the sample's tempo comes from
 
-    PadChopProcessor();
-    ~PadChopProcessor() override;
+    OrbitChopProcessor();
+    ~OrbitChopProcessor() override;
 
     void prepareToPlay (double, int) override;
     void releaseResources() override {}
@@ -20,7 +20,7 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override                             { return true; }
-    const juce::String getName() const override                 { return "PadChop"; }
+    const juce::String getName() const override                 { return "OrbitChop"; }
     bool acceptsMidi() const override                           { return true; }
     bool producesMidi() const override                          { return false; }
     double getTailLengthSeconds() const override                { return 0.0; }
@@ -33,19 +33,19 @@ public:
     void setStateInformation (const void*, int) override;
 
     // message thread
-    void load (const juce::File&, std::vector<padchop::Slice> slices = {}, double knownBpm = 0, BpmFrom = detected);
+    void load (const juce::File&, std::vector<orbitchop::Slice> slices = {}, double knownBpm = 0, BpmFrom = detected);
     void toggleRecord();
     void toggleChop();
     void autoChop (float sensitivity);
     void equalChop (int parts);
     juce::StringArray exportSlices();          // writes WAVs, returns their paths
-    padchop::Settings settings() const;
+    orbitchop::Settings settings() const;
     float get (const char* id) const                  { return params.getRawParameterValue (id)->load(); }
     void  set (const char* id, float value);          // with host notification
 
     // key, tempo and length
-    padchop::analysis::Key sampleKey() const;         // chosen by hand, or detected
-    padchop::analysis::Key songKey() const;
+    orbitchop::analysis::Key sampleKey() const;         // chosen by hand, or detected
+    orbitchop::analysis::Key songKey() const;
     void   listenForKey();                            // finds the song's key from the side-chain
     bool   isListening() const                        { return listening; }
     double sampleBpm() const                          { return bpm; }
@@ -58,11 +58,11 @@ public:
     double totalPitch() const;
     // A pad's pitch is the pitch of all pads plus its own offset. Everything shown and edited is the sum.
     double allPitch() const                           { return get ("pitch") + get ("fine") * 0.01; }
-    double padPitch (const padchop::Slice& s) const   { return allPitch() + s.tune; }
+    double padPitch (const orbitchop::Slice& s) const   { return allPitch() + s.tune; }
     void   setPadPitch (int pad, double semitones)
     {
         const float own = (float) (juce::jlimit (-24.0, 24.0, semitones) - allPitch());
-        engine.editSlice (pad, [own] (padchop::Slice& s) { s.tune = std::abs (own) < 0.001f ? 0.0f : own; });
+        engine.editSlice (pad, [own] (orbitchop::Slice& s) { s.tune = std::abs (own) < 0.001f ? 0.0f : own; });
     }
     // Normally pitch is speed, as on an MPC: nothing is re-rendered and hits keep their punch.
     // Following the tempo needs a fixed length, so it switches this on by itself.
@@ -70,9 +70,9 @@ public:
     bool   pitchPerPad = false;                       // the pitch buttons act on the last pad instead of all
     bool   isRendering() const                        { return rendering; }
     std::atomic<double> hostBpm { 0 };
-    padchop::analysis::Key detectedKey;
+    orbitchop::analysis::Key detectedKey;
 
-    padchop::Engine engine;
+    orbitchop::Engine engine;
     juce::AudioProcessorValueTreeState params;
     std::atomic<float> sidechainLevel { 0.0f };
     std::atomic<bool>  sidechainConnected { false };
@@ -88,30 +88,30 @@ private:
     void updateMpcScreen();
     void updateWarp();
     void updateKeys();
-    void analyse (padchop::AudioPtr, double knownBpm, BpmFrom);
+    void analyse (orbitchop::AudioPtr, double knownBpm, BpmFrom);
     BpmFrom from = unknown;
-    static double usableBpm (double b)                { return std::isfinite (b) ? juce::jlimit (0.0, 400.0, b) : 0.0; }      // 0: not known
+    static double usableBpm (double b)                { return std::isfinite (b) && b >= 1.0 ? std::min (b, 400.0) : 0.0; }      // 0: not known
     void listen (const juce::AudioBuffer<float>&, int channels, int n);
 
     double bpm = 0;
     std::atomic<float> keyShift { 0 };
     std::array<std::atomic<int>, 16> keyOffsets;
     // re-rendering at another pitch or length
-    padchop::AudioPtr warpSource; double warpSemis = 0, warpRatio = 1, wantSemis = 0, wantRatio = 1; int settled = 0;
+    orbitchop::AudioPtr warpSource; double warpSemis = 0, warpRatio = 1, wantSemis = 0, wantRatio = 1; int settled = 0;
     std::shared_ptr<std::atomic<bool>> cancelWarp;
     bool rendering = false;
     juce::ThreadPool warpPool { 1 };
     // listening for the song's key
-    juce::SpinLock listenLock; padchop::AudioPtr listenBuffer; bool listening = false;
+    juce::SpinLock listenLock; orbitchop::AudioPtr listenBuffer; bool listening = false;
 
-    static std::atomic<PadChopProcessor*> screenOwner;     // the instance played last gets the MPC's display
+    static std::atomic<OrbitChopProcessor*> screenOwner;     // the instance played last gets the MPC's display
     std::atomic<juce::uint32> lastPlayed { 0 };
     MpcScreen mpc;
     int ticks = 0;
 
     juce::AudioFormatManager formats;
     juce::ThreadPool pool { 1 };
-    std::array<padchop::Event, 512> events;
-    JUCE_DECLARE_WEAK_REFERENCEABLE (PadChopProcessor)
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PadChopProcessor)
+    std::array<orbitchop::Event, 512> events;
+    JUCE_DECLARE_WEAK_REFERENCEABLE (OrbitChopProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OrbitChopProcessor)
 };

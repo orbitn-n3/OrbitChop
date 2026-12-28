@@ -1,5 +1,5 @@
 #include "PluginEditor.h"
-using namespace padchop;
+using namespace orbitchop;
 using ui::utf;
 
 PadLook::PadLook()
@@ -228,7 +228,7 @@ static void rename (juce::ComboBox& c, int id, const juce::String& text)      //
     if (chosen) { c.setSelectedId (0, juce::dontSendNotification); c.setSelectedId (id, juce::dontSendNotification); }
 }
 static juce::String percent (double v) { return juce::String (juce::roundToInt (v)) + " %"; }
-static juce::String keyName (padchop::analysis::Key k)
+static juce::String keyName (orbitchop::analysis::Key k)
 {
     static const char* n[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     return k.valid() ? juce::String (n[k.tonic]) + " " + tr (k.minor ? "minor" : "major") : tr ("not found");
@@ -237,11 +237,11 @@ static void fillKeys (juce::ComboBox& c, const juce::String& first)
 {
     const int id = juce::jmax (1, c.getSelectedId());
     c.clear (juce::dontSendNotification); c.addItem (first, 1);
-    for (int i = 0; i < 24; ++i) { padchop::analysis::Key k; k.tonic = i / 2; k.minor = i % 2 == 1; c.addItem (keyName (k), i + 2); }
+    for (int i = 0; i < 24; ++i) { orbitchop::analysis::Key k; k.tonic = i / 2; k.minor = i % 2 == 1; c.addItem (keyName (k), i + 2); }
     c.setSelectedId (id, juce::dontSendNotification);
 }
 
-PitchRow::PitchRow (PadChopProcessor& p) : proc (p)
+PitchRow::PitchRow (OrbitChopProcessor& p) : proc (p)
 {
     for (auto* b : { &down, &up, &all, &onePad }) { b->setWantsKeyboardFocus (false); addAndMakeVisible (b); }
     label (*this, name); label (*this, value, 20); value.setJustificationType (juce::Justification::centred); value.setColour (juce::Label::textColourId, ui::text);
@@ -288,7 +288,7 @@ static void fillTones (juce::ComboBox& c)
 static void fillDivisions (juce::ComboBox& c) { int id = 1; for (const char* d : { "1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T" }) c.addItem (d, id++); }
 
 //==============================================================================
-TempoBar::TempoBar (PadChopProcessor& p) : proc (p)
+TempoBar::TempoBar (OrbitChopProcessor& p) : proc (p)
 {
     label (*this, name); label (*this, source, 12); label (*this, result, 14); label (*this, bpm, 16);
     bpm.setJustificationType (juce::Justification::centred); bpm.setColour (juce::Label::textColourId, ui::text); bpm.setColour (juce::Label::outlineColourId, ui::line);
@@ -326,13 +326,13 @@ void TempoBar::update (const Engine::Snapshot& v)
 
     modes[1].setButtonText (logic > 0 ? "Logic " + juce::String (logic, std::abs (logic - std::round (logic)) < 0.05 ? 0 : 1) : juce::String ("Logic"));
     for (int i = 0; i < 3; ++i) modes[i].setToggleState (i == mode, juce::dontSendNotification);
-    const bool hand = mode == PadChopProcessor::byHand;
+    const bool hand = mode == OrbitChopProcessor::byHand;
     if (flex.isVisible() != hand) { flex.setVisible (hand); resized(); }
 
     juce::String s; auto colour = ui::wave;
     const auto change = juce::String (juce::roundToInt (std::abs (100.0 * ratio - 100.0))) + "% " + tr (ratio < 1 ? "shorter" : "longer");
     if (! has) {}
-    else if (mode == PadChopProcessor::original) { s = tr ("untouched"); colour = ui::dim; }
+    else if (mode == OrbitChopProcessor::original) { s = tr ("untouched"); colour = ui::dim; }
     else if (hand) { if (own > 0) s = utf ("→ ") + juce::String (own / ratio, 1) + " BPM"; }
     else if (own <= 0) { s = tr ("Type the sample's BPM first"); colour = ui::red.brighter (0.4f); }
     else if (std::abs (ratio - 1.0) < 0.0005) s = tr ("same tempo");
@@ -352,7 +352,7 @@ void TempoBar::resized()
     if (flex.isVisible()) { result.setBounds (r.removeFromRight (104)); flex.setBounds (r); } else result.setBounds (r);
 }
 
-SimplePage::SimplePage (PadChopProcessor& p) : proc (p), pitch (p)
+SimplePage::SimplePage (OrbitChopProcessor& p) : proc (p), pitch (p)
 {
     addAndMakeVisible (pitch);
     for (auto* t : { &match, &repeat, &oneShot, &velocity }) { t->setWantsKeyboardFocus (false); addAndMakeVisible (t); }
@@ -388,7 +388,7 @@ void SimplePage::resized()
     a = row(); lTone.setBounds (a.removeFromLeft (46)); tone.setBounds (a.removeFromLeft (half - 76).reduced (0, 2)); a.removeFromLeft (10); lGain.setBounds (a.removeFromLeft (76)); gain.setBounds (a);
 }
 
-PitchPage::PitchPage (PadChopProcessor& p) : proc (p), pitch (p)
+PitchPage::PitchPage (OrbitChopProcessor& p) : proc (p), pitch (p)
 {
     addAndMakeVisible (pitch);
     listen.setWantsKeyboardFocus (false); addAndMakeVisible (listen);
@@ -423,7 +423,7 @@ void PitchPage::retext()
     fillKeys (sampleKey, tr ("Auto")); fillKeys (songKey, tr ("Choose"));
     showAs (fine, [] (double v) { return signedText (v) + " " + tr ("cents"); }, 0);
 }
-void PitchPage::update (const padchop::Engine::Snapshot& v)
+void PitchPage::update (const orbitchop::Engine::Snapshot& v)
 {
     view = v;
     pitch.update (v);
@@ -461,7 +461,7 @@ void PitchPage::resized()
 }
 
 //==============================================================================
-PadPage::PadPage (PadChopProcessor& p) : proc (p)
+PadPage::PadPage (OrbitChopProcessor& p) : proc (p)
 {
     label (*this, title, 14); title.setColour (juce::Label::textColourId, ui::amber);
     for (auto* l : { &lLevel, &lPan, &lFilter, &lIn, &lOut, &lSwing, &lTap, &lGain, &lTone }) label (*this, *l);
@@ -496,7 +496,7 @@ void PadPage::retext()
     showAs (pan, [] (double v) { const int p = juce::roundToInt (v * 100); return p == 0 ? juce::String ("C") : (p < 0 ? "L " : "R ") + juce::String (std::abs (p)); }, 0);
     showAs (filter, [] (double v) { const double hz = 60 * std::exp2 (8.4 * v); return v >= 0.995 ? tr ("off") : hz < 1000 ? juce::String (juce::roundToInt (hz)) + " Hz" : juce::String (hz / 1000, 1) + " kHz"; }, 1);
 }
-void PadPage::update (const padchop::Engine::Snapshot& v)
+void PadPage::update (const orbitchop::Engine::Snapshot& v)
 {
     selected = v.selected;
     const bool has = selected >= 0;
@@ -526,7 +526,7 @@ void PadPage::resized()
 }
 
 //==============================================================================
-PadChopEditor::PadChopEditor (PadChopProcessor& p) : AudioProcessorEditor (p), proc (p), wave (p), pads (p), tempoBar (p), simplePage (p), pitchPage (p), padPage (p)
+OrbitChopEditor::OrbitChopEditor (OrbitChopProcessor& p) : AudioProcessorEditor (p), proc (p), wave (p), pads (p), tempoBar (p), simplePage (p), pitchPage (p), padPage (p)
 {
     setLookAndFeel (&look);
     addAndMakeVisible (wave); addAndMakeVisible (pads); pads.view = &wave.view;
@@ -547,12 +547,12 @@ PadChopEditor::PadChopEditor (PadChopProcessor& p) : AudioProcessorEditor (p), p
     button (autoCut, [this]
     {
         juce::PopupMenu m; m.addItem (1, tr ("Few")); m.addItem (2, tr ("Normal")); m.addItem (3, tr ("Many"));
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (autoCut), [safe = SafePointer<PadChopEditor> (this)] (int r) { if (r > 0 && safe != nullptr) safe->proc.autoChop (r == 1 ? 0.1f : r == 2 ? 0.5f : 0.9f); });
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (autoCut), [safe = SafePointer<OrbitChopEditor> (this)] (int r) { if (r > 0 && safe != nullptr) safe->proc.autoChop (r == 1 ? 0.1f : r == 2 ? 0.5f : 0.9f); });
     });
     button (equal, [this]
     {
         juce::PopupMenu m; for (int n : { 4, 8, 16, 32, 64 }) m.addItem (n, juce::String (n) + " " + tr ("parts"));
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (equal), [safe = SafePointer<PadChopEditor> (this)] (int r) { if (r > 0 && safe != nullptr) safe->proc.equalChop (r); });
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (equal), [safe = SafePointer<OrbitChopEditor> (this)] (int r) { if (r > 0 && safe != nullptr) safe->proc.equalChop (r); });
     });
     button (drag, [this] { const auto f = proc.exportSlices(); if (! f.isEmpty()) juce::File (f[0]).revealToUser(); });
     drag.onDragOut = [this] { const auto f = proc.exportSlices(); if (! f.isEmpty()) juce::DragAndDropContainer::performExternalDragDropOfFiles (f, false, &drag); };
@@ -577,9 +577,9 @@ PadChopEditor::PadChopEditor (PadChopProcessor& p) : AudioProcessorEditor (p), p
     setResizable (true, true); setResizeLimits (840, 570, 1800, 1200); setSize (940, 640);
     startTimerHz (30);
 }
-PadChopEditor::~PadChopEditor() { setLookAndFeel (nullptr); }
+OrbitChopEditor::~OrbitChopEditor() { setLookAndFeel (nullptr); }
 
-void PadChopEditor::showPage (int i)
+void OrbitChopEditor::showPage (int i)
 {
     page = i;
     simplePage.setVisible (i == 0); pitchPage.setVisible (i == 1); padPage.setVisible (i == 2);
@@ -589,7 +589,7 @@ void PadChopEditor::showPage (int i)
     coffee.setVisible (i > 0 && *links::coffee != 0);
     resized();
 }
-void PadChopEditor::retext()
+void OrbitChopEditor::retext()
 {
     shownLanguage = lang::current();
     auto text = [] (juce::Button& b, const char* s, const char* tip = nullptr) { b.setButtonText (tr (s)); if (tip != nullptr) b.setTooltip (tr (tip)); };
@@ -605,18 +605,18 @@ void PadChopEditor::retext()
     tempoBar.retext(); tempoBar.resized(); simplePage.retext(); pitchPage.retext(); padPage.retext(); showPage (page);
 }
 
-bool PadChopEditor::keyPressed (const juce::KeyPress& k)
+bool OrbitChopEditor::keyPressed (const juce::KeyPress& k)
 {
     if (k != juce::KeyPress::spaceKey || wave.view.length == 0 || proc.wrapperType != juce::AudioProcessor::wrapperType_Standalone) return false;   // Logic keeps its space bar
     proc.engine.setPlaying (! wave.view.playing); return true;
 }
-bool PadChopEditor::isInterestedInFileDrag (const juce::StringArray& f)
+bool OrbitChopEditor::isInterestedInFileDrag (const juce::StringArray& f)
 {
     return f.size() == 1 && juce::File (f[0]).hasFileExtension ("wav;aif;aiff;mp3;m4a;flac;caf");
 }
-void PadChopEditor::filesDropped (const juce::StringArray& f, int, int) { proc.load (juce::File (f[0])); }
+void OrbitChopEditor::filesDropped (const juce::StringArray& f, int, int) { proc.load (juce::File (f[0])); }
 
-void PadChopEditor::timerCallback()
+void OrbitChopEditor::timerCallback()
 {
     if (shownLanguage != lang::current()) { language.setSelectedId (lang::chosen() + 1, juce::dontSendNotification); retext(); }
     wave.update(); pads.tick(); tempoBar.update (wave.view);
@@ -641,7 +641,7 @@ void PadChopEditor::timerCallback()
     repaint (status);
 }
 
-void PadChopEditor::paint (juce::Graphics& g)
+void OrbitChopEditor::paint (juce::Graphics& g)
 {
     g.fillAll (ui::back);
     auto r = status; auto meter = r.removeFromRight (120).withSizeKeepingCentre (110, 6).toFloat();
@@ -651,7 +651,7 @@ void PadChopEditor::paint (juce::Graphics& g)
     g.setColour (ui::amber); g.fillRoundedRectangle (meter.withWidth (meter.getWidth() * juce::jlimit (0.0f, 1.0f, (db + 60) / 60)), 3);
 }
 
-void PadChopEditor::resized()
+void OrbitChopEditor::resized()
 {
     auto r = getLocalBounds().reduced (12);
     auto put = [] (juce::Rectangle<int>& row, juce::Component& c, int w) { c.setBounds (row.removeFromLeft (w)); row.removeFromLeft (6); };

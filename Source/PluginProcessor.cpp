@@ -1,7 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Stretch.h"
-using namespace padchop;
+using namespace orbitchop;
 
 constexpr double kMaxSeconds = 360.0;
 
@@ -37,19 +37,19 @@ static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     return l;
 }
 
-PadChopProcessor::PadChopProcessor()
+OrbitChopProcessor::OrbitChopProcessor()
     : AudioProcessor (BusesProperties()
           .withInput  ("Sidechain", juce::AudioChannelSet::stereo(), false)
           .withOutput ("Output",    juce::AudioChannelSet::stereo(), true)),
-      params (*this, nullptr, "PadChop", layout())
+      params (*this, nullptr, "PadChop", layout())      // the plug-in's first name; projects are saved under it
 {
     lang::system();      // leaves the Mac's language where the MPC script finds it
     for (int i = 0; i < 16; ++i) keyOffsets[(size_t) i] = i - 7;
     formats.registerBasicFormats();
     startTimerHz (30);
 }
-std::atomic<PadChopProcessor*> PadChopProcessor::screenOwner { nullptr };
-PadChopProcessor::~PadChopProcessor()
+std::atomic<OrbitChopProcessor*> OrbitChopProcessor::screenOwner { nullptr };
+OrbitChopProcessor::~OrbitChopProcessor()
 {
     auto* me = this;
     screenOwner.compare_exchange_strong (me, nullptr);
@@ -59,7 +59,7 @@ PadChopProcessor::~PadChopProcessor()
     pool.removeAllJobs (true, 10000);
 }
 
-Settings PadChopProcessor::settings() const
+Settings OrbitChopProcessor::settings() const
 {
     Settings s;
     s.chop = get ("chop") > 0.5f; s.padStarts = get ("padStarts") > 0.5f; s.oneShot = get ("oneShot") > 0.5f; s.mono = get ("mono") > 0.5f; s.snap = get ("snap") > 0.5f;
@@ -71,24 +71,24 @@ Settings PadChopProcessor::settings() const
     return s;
 }
 
-double PadChopProcessor::totalPitch() const { return get ("pitch") + get ("fine") * 0.01f + (get ("keyMatch") > 0.5f ? keyShift.load() : 0.0f); }
+double OrbitChopProcessor::totalPitch() const { return get ("pitch") + get ("fine") * 0.01f + (get ("keyMatch") > 0.5f ? keyShift.load() : 0.0f); }
 
-void PadChopProcessor::set (const char* id, float value)
+void OrbitChopProcessor::set (const char* id, float value)
 {
     auto* p = params.getParameter (id);
     p->beginChangeGesture(); p->setValueNotifyingHost (p->convertTo0to1 (value)); p->endChangeGesture();
 }
 
-void PadChopProcessor::prepareToPlay (double sampleRate, int) { engine.prepare (sampleRate); }
+void OrbitChopProcessor::prepareToPlay (double sampleRate, int) { engine.prepare (sampleRate); }
 
-bool PadChopProcessor::isBusesLayoutSupported (const BusesLayout& l) const
+bool OrbitChopProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
     const auto out = l.getMainOutputChannelSet(), in = l.getMainInputChannelSet();
     const auto mono = juce::AudioChannelSet::mono(), stereo = juce::AudioChannelSet::stereo();
     return (out == mono || out == stereo) && (in.isDisabled() || in == mono || in == stereo);
 }
 
-void PadChopProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void OrbitChopProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
@@ -156,7 +156,7 @@ void PadChopProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 }
 
 //==============================================================================
-void PadChopProcessor::timerCallback()
+void OrbitChopProcessor::timerCallback()
 {
     const int r = engine.requests.exchange (0);
     if (r & Engine::requestChop)   toggleChop();
@@ -173,16 +173,16 @@ void PadChopProcessor::timerCallback()
 
 //============================================================================== key
 static analysis::Key keyFromChoice (int c) { analysis::Key k; if (c > 0) { k.tonic = (c - 1) / 2; k.minor = (c - 1) % 2 == 1; k.confidence = 1; } return k; }
-analysis::Key PadChopProcessor::sampleKey() const
+analysis::Key OrbitChopProcessor::sampleKey() const
 {
     auto k = keyFromChoice ((int) get ("sampleKey"));
     if (! k.valid()) return detectedKey;
     k.cents = detectedKey.cents;                // the tuning is measured even when the key is set by hand
     return k;
 }
-analysis::Key PadChopProcessor::songKey() const { return keyFromChoice ((int) get ("songKey")); }
+analysis::Key OrbitChopProcessor::songKey() const { return keyFromChoice ((int) get ("songKey")); }
 
-void PadChopProcessor::updateKeys()
+void OrbitChopProcessor::updateKeys()
 {
     const auto from = sampleKey(), to = songKey();
     keyShift = from.valid() && to.valid() ? (float) (analysis::shiftBetween (from, to) - from.cents * 0.01) : 0.0f;
@@ -201,7 +201,7 @@ void PadChopProcessor::updateKeys()
         AudioPtr done;
         { const juce::SpinLock::ScopedLockType l (listenLock); if (listenBuffer != nullptr && listenBuffer->length >= listenBuffer->capacity()) std::swap (done, listenBuffer); }
         if (done == nullptr) return;
-        juce::WeakReference<PadChopProcessor> self (this);
+        juce::WeakReference<OrbitChopProcessor> self (this);
         pool.addJob ([self, done]
         {
             const auto found = analysis::findKey (*done);
@@ -218,7 +218,7 @@ void PadChopProcessor::updateKeys()
     }
 }
 
-void PadChopProcessor::listenForKey()
+void OrbitChopProcessor::listenForKey()
 {
     AudioPtr a;
     if (! listening) { a = std::make_shared<Audio>(); a->allocate ((int) (getSampleRate() * 12), getSampleRate()); }
@@ -227,7 +227,7 @@ void PadChopProcessor::listenForKey()
     std::swap (a, listenBuffer);
 }
 
-void PadChopProcessor::listen (const juce::AudioBuffer<float>& side, int channels, int n)
+void OrbitChopProcessor::listen (const juce::AudioBuffer<float>& side, int channels, int n)
 {
     const juce::SpinLock::ScopedTryLockType l (listenLock);
     if (! l.isLocked() || listenBuffer == nullptr || channels == 0) return;
@@ -237,10 +237,10 @@ void PadChopProcessor::listen (const juce::AudioBuffer<float>& side, int channel
     a.length = w;
 }
 
-void PadChopProcessor::analyse (AudioPtr a, double knownBpm, BpmFrom source)
+void OrbitChopProcessor::analyse (AudioPtr a, double knownBpm, BpmFrom source)
 {
     knownBpm = usableBpm (knownBpm); detectedKey = {}; bpm = knownBpm; from = source;
-    juce::WeakReference<PadChopProcessor> self (this);
+    juce::WeakReference<OrbitChopProcessor> self (this);
     pool.addJob ([self, a, knownBpm]
     {
         const auto key = analysis::findKey (*a);
@@ -250,11 +250,11 @@ void PadChopProcessor::analyse (AudioPtr a, double knownBpm, BpmFrom source)
 }
 
 //============================================================================== length
-double PadChopProcessor::lengthRatio() const
+double OrbitChopProcessor::lengthRatio() const
 {
     double r = tempoMode() == byHand ? get ("flex") * 0.01 : 1.0;
     const double host = hostBpm;
-    if (tempoMode() == followLogic && bpm > 0 && host >= 1 && host <= 1000)      // also false for NaN
+    if (tempoMode() == followLogic && bpm >= 1 && host >= 1 && host <= 1000)      // also false for NaN
     {
         double t = bpm / host;
         while (t > 1.42) t *= 0.5;              // 70 and 140 count as the same tempo
@@ -264,7 +264,7 @@ double PadChopProcessor::lengthRatio() const
     return std::isfinite (r) ? juce::jlimit (0.125, 8.0, r) : 1.0;
 }
 
-void PadChopProcessor::updateWarp()
+void OrbitChopProcessor::updateWarp()
 {
     const auto v = engine.snapshot();
     if (v.audio == nullptr || v.length == 0 || v.recording || v.armed) { warpSource = nullptr; return; }
@@ -280,7 +280,7 @@ void PadChopProcessor::updateWarp()
     if (same (semis, 0) && same (ratio, 1)) { engine.setWarp ({}); rendering = false; return; }
     auto stop = cancelWarp = std::make_shared<std::atomic<bool>> (false);
     rendering = true;
-    juce::WeakReference<PadChopProcessor> self (this);
+    juce::WeakReference<OrbitChopProcessor> self (this);
     warpPool.addJob ([self, stop, a = v.audio, semis, ratio]
     {
         Warp w; w.source = a.get(); w.semis = semis; w.ratio = ratio;
@@ -294,7 +294,7 @@ void PadChopProcessor::updateWarp()
     });
 }
 
-void PadChopProcessor::updateMpcScreen()
+void OrbitChopProcessor::updateMpcScreen()
 {
     const auto v = engine.snapshot();
     if (v.armed || v.recording) screenOwner = this;
@@ -303,12 +303,12 @@ void PadChopProcessor::updateMpcScreen()
         mpc.show (MpcScreen::render (v, settings().chop, get ("keys") > 0.5f, totalPitch(), get ("padStarts") > 0.5f, isWarped()));
 }
 
-void PadChopProcessor::toggleChop()
+void OrbitChopProcessor::toggleChop()
 {
     set ("chop", get ("chop") > 0.5f ? 0.0f : 1.0f);
 }
 
-void PadChopProcessor::toggleRecord()
+void OrbitChopProcessor::toggleRecord()
 {
     const auto v = engine.snapshot();
     if (v.armed || v.recording) { engine.stopRecording(); return; }
@@ -317,14 +317,14 @@ void PadChopProcessor::toggleRecord()
     message = {};
 }
 
-juce::File PadChopProcessor::folder (const juce::String& name)
+juce::File OrbitChopProcessor::folder (const juce::String& name)
 {
-    auto f = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("PadChop").getChildFile (name);
+    auto f = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("OrbitChop").getChildFile (name);
     f.createDirectory();
     return f;
 }
 
-bool PadChopProcessor::writeWav (const juce::File& file, const float* const* ch, int n, double rate)
+bool OrbitChopProcessor::writeWav (const juce::File& file, const float* const* ch, int n, double rate)
 {
     if (n <= 0) return false;
     juce::AudioBuffer<float> b (const_cast<float* const*> (ch), 2, n);
@@ -337,14 +337,14 @@ bool PadChopProcessor::writeWav (const juce::File& file, const float* const* ch,
     return w->writeFromAudioSampleBuffer (b, 0, n);
 }
 
-void PadChopProcessor::saveRecording()
+void OrbitChopProcessor::saveRecording()
 {
     const auto v = engine.snapshot();
     if (v.audio == nullptr || v.length < (int) (v.audio->rate * 0.05)) { message = tr ("Nothing was recorded"); return; }
     const auto file = folder ("Recordings").getNonexistentChildFile ("Chop " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H.%M.%S"), ".wav", false);
     sourceFile = file;
     analyse (v.audio, hostBpm, hostBpm > 0 ? project : detected);                 // it came out of this project, so the tempo is known
-    juce::WeakReference<PadChopProcessor> self (this);
+    juce::WeakReference<OrbitChopProcessor> self (this);
     pool.addJob ([self, a = v.audio, file, n = v.length]
     {
         const float* ch[2] { a->ch[0].data(), a->ch[1].data() };
@@ -353,11 +353,11 @@ void PadChopProcessor::saveRecording()
     });
 }
 
-void PadChopProcessor::load (const juce::File& file, std::vector<Slice> slices, double knownBpm, BpmFrom source)
+void OrbitChopProcessor::load (const juce::File& file, std::vector<Slice> slices, double knownBpm, BpmFrom source)
 {
     sourceFile = file;
     message = tr ("Loading...");
-    juce::WeakReference<PadChopProcessor> self (this);
+    juce::WeakReference<OrbitChopProcessor> self (this);
     pool.addJob ([this, self, file, slices, knownBpm, source]
     {
         AudioPtr a; bool cut = false;
@@ -397,12 +397,12 @@ void PadChopProcessor::load (const juce::File& file, std::vector<Slice> slices, 
     });
 }
 
-void PadChopProcessor::autoChop (float sensitivity)
+void OrbitChopProcessor::autoChop (float sensitivity)
 {
     const auto v = engine.snapshot();
     if (v.audio != nullptr && v.length > 0 && ! v.recording) engine.setSlices (onset::find (*v.audio, sensitivity));
 }
-void PadChopProcessor::equalChop (int parts)
+void OrbitChopProcessor::equalChop (int parts)
 {
     const auto v = engine.snapshot();
     std::vector<int> p;
@@ -410,7 +410,7 @@ void PadChopProcessor::equalChop (int parts)
     if (v.length > 0 && ! v.recording) engine.setSlices (p);
 }
 
-juce::StringArray PadChopProcessor::exportSlices()
+juce::StringArray OrbitChopProcessor::exportSlices()
 {
     juce::StringArray files;
     const auto v = engine.snapshot();
@@ -430,7 +430,7 @@ juce::StringArray PadChopProcessor::exportSlices()
 }
 
 //==============================================================================
-void PadChopProcessor::getStateInformation (juce::MemoryBlock& block)
+void OrbitChopProcessor::getStateInformation (juce::MemoryBlock& block)
 {
     auto state = params.copyState();
     state.removeChild (state.getChildWithName ("Chops"), nullptr);
@@ -453,7 +453,7 @@ void PadChopProcessor::getStateInformation (juce::MemoryBlock& block)
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, block);
 }
 
-void PadChopProcessor::setStateInformation (const void* data, int size)
+void OrbitChopProcessor::setStateInformation (const void* data, int size)
 {
     const auto xml = getXmlFromBinary (data, size);
     if (xml == nullptr) return;
@@ -493,5 +493,5 @@ void PadChopProcessor::setStateInformation (const void* data, int size)
     }
 }
 
-juce::AudioProcessorEditor* PadChopProcessor::createEditor() { return new PadChopEditor (*this); }
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()     { return new PadChopProcessor(); }
+juce::AudioProcessorEditor* OrbitChopProcessor::createEditor() { return new OrbitChopEditor (*this); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()     { return new OrbitChopProcessor(); }

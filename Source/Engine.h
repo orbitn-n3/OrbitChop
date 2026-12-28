@@ -1,4 +1,4 @@
-// PadChop engine: capture or preview audio, chop it by tapping pads, play the chops.
+// OrbitChop engine: capture or preview audio, chop it by tapping pads, play the chops.
 // Plain C++ so it can be tested without a host.
 #pragma once
 #include <algorithm>
@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-namespace padchop
+namespace orbitchop
 {
 constexpr int kMaxSlices = 64;     // four banks of 16 pads
 constexpr int kFirstNote = 36;     // C1 = pad 1

@@ -20,12 +20,12 @@ static void hostile (const File& out, int which)
     const File f (out.getChildFile ("tmp-hostile.wav")); f.deleteFile();
     { AudioBuffer<float> b (2, 48000); for (int i = 0; i < 48000; ++i) for (int c = 0; c < 2; ++c) b.setSample (c, i, 0.3f * std::sin (0.05f * (float) i));
       std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (new FileOutputStream (f), 48000, 2, 24, {}, 0)); w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
-    Host host; PadChopProcessor q; q.setPlayHead (&host); q.setRateAndBufferSizeDetails (48000, 512); q.prepareToPlay (48000, 512); std::unique_ptr<AudioProcessorEditor> e (q.createEditor());
+    Host host; OrbitChopProcessor q; q.setPlayHead (&host); q.setRateAndBufferSizeDetails (48000, 512); q.prepareToPlay (48000, 512); std::unique_ptr<AudioProcessorEditor> e (q.createEditor());
     q.load (f); pump (500); MemoryBlock good; q.getStateInformation (good);
     auto process = [&] { AudioBuffer<float> b (2, 512); b.clear(); MidiBuffer m; m.addEvent (MidiMessage::noteOn (1, 36, (uint8) 100), 0); q.processBlock (b, m); for (int i = 0; i < 512; ++i) CHECK (std::isfinite (b.getSample (0, i))); };
     auto open = [&] (const std::function<void (XmlElement&, XmlElement&)>& change) { auto x = AudioProcessor::getXmlFromBinary (good.getData(), (int) good.getSize()); change (*x, *x->getChildByName ("Chops")); MemoryBlock m; AudioProcessor::copyXmlToBinary (*x, m); q.setStateInformation (m.getData(), (int) m.getSize()); process(); pump (400); process(); };
     auto value = [] (XmlElement& x, const char* id, const char* v) { for (auto* c : x.getChildIterator()) if (c->getStringAttribute ("id") == id) c->setAttribute ("value", v); };
-    if (which == 0 || which == 1) for (auto* bpm : { "inf", "-inf", "nan", "1e308", "1e-320", "-40" })
+    if (which == 0 || which == 1) for (auto* bpm : { "inf", "-inf", "nan", "1e308", "1e-320", "5e-324", "0.001", "-40" })
     {
         open ([&] (XmlElement& x, XmlElement& c) { value (x, "tempo", "1"); c.setAttribute ("bpm", bpm); });
         CHECK (std::isfinite (q.sampleBpm()) && q.sampleBpm() >= 0 && q.sampleBpm() <= 400); CHECK (q.lengthRatio() >= 0.125 && q.lengthRatio() <= 8);
@@ -34,7 +34,7 @@ static void hostile (const File& out, int which)
     if (which == 0 || which == 2) for (int from : { -1, 4, 99, 1 << 30, std::numeric_limits<int>::min() })
     {
         open ([&] (XmlElement&, XmlElement& c) { c.setAttribute ("bpm", 90); c.setAttribute ("bpmFrom", from); });
-        CHECK (q.bpmFrom() >= PadChopProcessor::unknown && q.bpmFrom() <= PadChopProcessor::typed);
+        CHECK (q.bpmFrom() >= OrbitChopProcessor::unknown && q.bpmFrom() <= OrbitChopProcessor::typed);
     }
     if (which == 0 || which == 3) for (auto* v : { "nan", "inf", "-inf", "1e300", "text" })
     {
@@ -61,7 +61,7 @@ int main (int argc, char** argv)
     if (argc > 3 && String (argv[2]) == "hostile") { hostile (out, String (argv[3]).getIntValue()); std::printf ("OK %d checks\n", checks); return 0; }
     hostile (out, 0);
     constexpr double sr = 48000; constexpr int block = 512;
-    PadChopProcessor p; Host host; p.setPlayHead (&host);
+    OrbitChopProcessor p; Host host; p.setPlayHead (&host);
     AudioProcessor::BusesLayout l; l.inputBuses.add (AudioChannelSet::stereo()); l.outputBuses.add (AudioChannelSet::stereo());
     CHECK (p.checkBusesLayoutSupported (l)); CHECK (p.setBusesLayout (l));
     p.setRateAndBufferSizeDetails (sr, block); p.prepareToPlay (sr, block);
@@ -108,16 +108,17 @@ int main (int argc, char** argv)
       save ("lcd-3-pad.syx", false); p.engine.setPlaying (true); run (0, 48000, false); save ("lcd-2-chop.syx", true); p.engine.setPlaying (false); run (0, 4096, false); }
 
     // MPC script commands
-    run (0, block, false, { { 0, MidiMessage::controllerEvent (10, padchop::cmdChop, 127) } }); pump (100); CHECK (p.settings().chop);
+    run (0, block, false, { { 0, MidiMessage::controllerEvent (10, orbitchop::cmdChop, 127) } }); pump (100); CHECK (p.settings().chop);
     run (0, block, false, { { 0, MidiMessage::noteOn (10, 0, (uint8) 127) }, { 9, MidiMessage::noteOff (10, 0) } }); pump (100); CHECK (! p.settings().chop);
     p.engine.select (3); { const int was = p.engine.snapshot().slices[3].start; run (0, block, false, { { 0, MidiMessage::noteOn (10, 3, (uint8) 69) }, { 0, MidiMessage::noteOff (10, 3) } }); CHECK (p.engine.snapshot().slices[3].start == was + 5 * 96); }
 
     // project save and restore
     p.engine.moveEnd (1, p.engine.snapshot().slices[1].start + 5000); v = p.engine.snapshot();
-    p.engine.editSlice (2, [] (padchop::Slice& x) { x.tune = -2.5f; x.levelDb = 3; x.pan = -0.25f; x.cutoff = 0.7f; x.attackMs = 12; x.releaseMs = 34; x.reverse = true; });
+    p.engine.editSlice (2, [] (orbitchop::Slice& x) { x.tune = -2.5f; x.levelDb = 3; x.pan = -0.25f; x.cutoff = 0.7f; x.attackMs = 12; x.releaseMs = 34; x.reverse = true; });
     p.setSampleBpm (93.5); v = p.engine.snapshot();
     p.params.getParameter ("pitch")->setValueNotifyingHost (p.params.getParameter ("pitch")->convertTo0to1 (-3.0f));
-    MemoryBlock mb; p.getStateInformation (mb); PadChopProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); pump (800);
+    MemoryBlock mb; p.getStateInformation (mb); { auto xml = AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize()); CHECK (xml != nullptr && xml->hasTagName ("PadChop")); }      // renaming this would orphan every saved project
+    OrbitChopProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); pump (800);
     auto w = q.engine.snapshot(); CHECK (w.count == v.count); CHECK (w.length == v.length); CHECK (std::abs (q.settings().pitch + 3.0f) < 0.02f); CHECK (std::abs (q.sampleBpm() - 93.5) < 0.01);
     { const auto& x = w.slices[2]; CHECK (x.tune == -2.5f && x.levelDb == 3 && x.pan == -0.25f && std::abs (x.cutoff - 0.7f) < 1e-3f && x.attackMs == 12 && x.releaseMs == 34 && x.reverse); }
     for (int i = 0; i < v.count; ++i) { CHECK (w.slices[(size_t) i].start == v.slices[(size_t) i].start); CHECK (w.slices[(size_t) i].end == v.slices[(size_t) i].end); }
@@ -129,7 +130,7 @@ int main (int argc, char** argv)
         auto with = [&] (double follow, double flex) { auto x = AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize()); x->getChildByName ("Chops")->setAttribute ("version", 2);
             for (auto* e : x->getChildIterator()) { if (e->getStringAttribute ("id") == "tempo") e->setAttribute ("id", "follow"), e->setAttribute ("value", follow); else if (e->getStringAttribute ("id") == "flex") e->setAttribute ("value", flex); }
             MemoryBlock m; AudioProcessor::copyXmlToBinary (*x, m); q.setStateInformation (m.getData(), (int) m.getSize()); return q.tempoMode(); };
-        CHECK (with (1, 100) == PadChopProcessor::followLogic); CHECK (with (0, 80) == PadChopProcessor::byHand); CHECK (with (0, 100) == PadChopProcessor::original);
+        CHECK (with (1, 100) == OrbitChopProcessor::followLogic); CHECK (with (0, 80) == OrbitChopProcessor::byHand); CHECK (with (0, 100) == OrbitChopProcessor::original);
     }
     q.setStateInformation ("junk", 4); q.load (File ("/nope/missing.wav")); pump (300); CHECK (q.message.isNotEmpty());
 
@@ -155,17 +156,17 @@ int main (int argc, char** argv)
         };
         const auto x = chords (9, -20, 100, 16); const File f (out.getChildFile ("tmp-am.wav")); f.deleteFile();
         { AudioBuffer<float> b (2, (int) x.size()); for (int c = 0; c < 2; ++c) b.copyFrom (c, 0, x.data(), (int) x.size()); std::unique_ptr<AudioFormatWriter> wr (wav.createWriterFor (new FileOutputStream (f), 48000, 2, 24, {}, 0)); wr->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
-        PadChopProcessor k; k.setPlayHead (&host); CHECK (k.setBusesLayout (l)); k.setRateAndBufferSizeDetails (sr, block); k.prepareToPlay (sr, block);
+        OrbitChopProcessor k; k.setPlayHead (&host); CHECK (k.setBusesLayout (l)); k.setRateAndBufferSizeDetails (sr, block); k.prepareToPlay (sr, block);
         k.load (f); pump (1500); f.deleteFile();
         CHECK (k.detectedKey.tonic == 9 && k.detectedKey.minor); CHECK (std::abs (k.detectedKey.cents + 20) < 4); CHECK (std::abs (k.sampleBpm() - 100) < 0.3);
         { AudioBuffer<float> b (2, block); b.clear(); MidiBuffer m; k.processBlock (b, m); }                 // Logic reports 120 BPM
         k.set ("songKey", 2); k.set ("keyMatch", 1); pump (900);
         CHECK (k.engine.currentWarp().audio == nullptr && ! k.isRendering());             // matching the key alone leaves the sound untouched
-        CHECK (k.tempoMode() == PadChopProcessor::original && k.lengthRatio() == 1.0 && ! k.isWarped()); CHECK (k.bpmFrom() == PadChopProcessor::detected);
+        CHECK (k.tempoMode() == OrbitChopProcessor::original && k.lengthRatio() == 1.0 && ! k.isWarped()); CHECK (k.bpmFrom() == OrbitChopProcessor::detected);
         k.set ("tempo", 1); pump (2500); CHECK (k.isWarped());
         CHECK (std::abs (k.totalPitch() - 3.2) < 0.05); CHECK (std::abs (k.lengthRatio() - 100.0 / 120) < 0.003); CHECK (! k.isRendering());
         auto wp = k.engine.currentWarp(); CHECK (wp.audio != nullptr);
-        auto got = padchop::analysis::findKey (*wp.audio); CHECK (got.tonic == 0 && got.minor); CHECK (std::abs (got.cents) < 4); CHECK (std::abs (padchop::analysis::findTempo (*wp.audio) - 120) < 0.4);
+        auto got = orbitchop::analysis::findKey (*wp.audio); CHECK (got.tonic == 0 && got.minor); CHECK (std::abs (got.cents) < 4); CHECK (std::abs (orbitchop::analysis::findTempo (*wp.audio) - 120) < 0.4);
         CHECK (k.settings().keyOffsets[7] == 0 && k.settings().keyOffsets[9] == 3 && k.settings().keyOffsets[14] == 12 && k.settings().keyOffsets[0] == -12);   // C minor steps
         k.set ("flex", 50); pump (300); CHECK (std::abs (k.lengthRatio() - 100.0 / 120) < 0.003);      // the hand setting does not add to following Logic
         k.set ("tempo", 2); pump (1500); CHECK (std::abs (k.engine.currentWarp().audio->length / (double) k.engine.snapshot().length - 0.5) < 0.003);
@@ -175,18 +176,18 @@ int main (int argc, char** argv)
         k.set ("songKey", 0); k.set ("keyMatch", 0); const auto song2 = chords (4, 0, 120, 13); k.listenForKey(); CHECK (k.isListening());
         for (size_t at = 0; at + block <= song2.size(); at += block) { AudioBuffer<float> b (2, block); for (int c = 0; c < 2; ++c) b.copyFrom (c, 0, song2.data() + at, block); MidiBuffer m; k.processBlock (b, m); }
         pump (1500); CHECK (! k.isListening()); CHECK (k.songKey().tonic == 4 && k.songKey().minor); CHECK (k.settings().pitch > -5.5f && std::abs (k.settings().pitch - (-4.8f)) < 0.06f);
-        k.set ("tempo", 1); k.autoChop (0.3f); k.engine.editSlice (2, [] (padchop::Slice& z) { z.tune = 3; }); k.engine.select (2); pump (1200);
+        k.set ("tempo", 1); k.autoChop (0.3f); k.engine.editSlice (2, [] (orbitchop::Slice& z) { z.tune = 3; }); k.engine.select (2); pump (1200);
         for (int i = lang::korean; i <= lang::japanese; ++i)
         {
             lang::choose (i); std::unique_ptr<AudioProcessorEditor> e (k.createEditor()); const String n (i == 1 ? "ko" : i == 2 ? "en" : "ja");
             if (i == 1) { k.set ("tempo", 0); pump (600); shot (*e, out.getChildFile ("tempo-original.png")); k.set ("tempo", 2); k.set ("flex", 140); pump (900); shot (*e, out.getChildFile ("tempo-hand.png")); k.set ("tempo", 1); pump (900); }
-            shot (*e, out.getChildFile ("main-" + n + ".png")); dynamic_cast<PadChopEditor&> (*e).showPage (1);
+            shot (*e, out.getChildFile ("main-" + n + ".png")); dynamic_cast<OrbitChopEditor&> (*e).showPage (1);
             shot (*e, out.getChildFile ("pitch-" + n + ".png"));
             {   // the detected key is shown, and no menu went blank when the language changed
                 StringArray shown; std::function<void (Component&)> walk = [&] (Component& c) { if (auto* b = dynamic_cast<ComboBox*> (&c)) shown.add (b->getText()); for (auto* x : c.getChildren()) walk (*x); };
                 walk (*e); CHECK (shown.contains (tr ("Auto") + ": A " + tr ("minor"))); CHECK (shown.contains (tr ("Clean"))); CHECK (! shown.contains (String())); CHECK (! shown.contains ("-"));
-            } dynamic_cast<PadChopEditor&> (*e).showPage (2); shot (*e, out.getChildFile ("pads-" + n + ".png"));
-            if (i == 2) { e->setSize (840, 570); shot (*e, out.getChildFile ("small-pads.png")); dynamic_cast<PadChopEditor&> (*e).showPage (0); shot (*e, out.getChildFile ("small-main.png")); }
+            } dynamic_cast<OrbitChopEditor&> (*e).showPage (2); shot (*e, out.getChildFile ("pads-" + n + ".png"));
+            if (i == 2) { e->setSize (840, 570); shot (*e, out.getChildFile ("small-pads.png")); dynamic_cast<OrbitChopEditor&> (*e).showPage (0); shot (*e, out.getChildFile ("small-main.png")); }
         }
         lang::choose (lang::korean);
 
@@ -198,9 +199,9 @@ int main (int argc, char** argv)
         auto shows = [&] (const char* t) { pump (80); shown.clear(); labels (*e); return shown.contains (String::fromUTF8 (t)); };
         auto press = [&] (const String& t) { std::function<bool (Component&)> go = [&] (Component& c) { if (auto* b = dynamic_cast<TextButton*> (&c)) if (seen (b) && b->getButtonText() == t) { b->onClick(); return true; } for (auto* x : c.getChildren()) if (go (*x)) return true; return false; }; CHECK (go (*e)); };
         {   // the thank-you link: only behind "More", and nowhere while there is no address
-            auto link = [&] (int page) { dynamic_cast<PadChopEditor&> (*e).showPage (page); std::function<bool (Component&)> go = [&] (Component& c) { if (auto* b = dynamic_cast<TextButton*> (&c)) if (seen (b) && b->getButtonText().endsWith (tr ("Buy me a coffee"))) return true; for (auto* x : c.getChildren()) if (go (*x)) return true; return false; }; return go (*e); };
+            auto link = [&] (int page) { dynamic_cast<OrbitChopEditor&> (*e).showPage (page); std::function<bool (Component&)> go = [&] (Component& c) { if (auto* b = dynamic_cast<TextButton*> (&c)) if (seen (b) && b->getButtonText().endsWith (tr ("Buy me a coffee"))) return true; for (auto* x : c.getChildren()) if (go (*x)) return true; return false; }; return go (*e); };
             const auto* real = links::coffee; links::coffee = ""; for (int i = 0; i < 3; ++i) CHECK (! link (i));
-            links::coffee = "https://example.com"; CHECK (! link (0)); CHECK (link (1)); shot (*e, out.getChildFile ("coffee.png")); CHECK (link (2)); links::coffee = real; dynamic_cast<PadChopEditor&> (*e).showPage (0);
+            links::coffee = "https://example.com"; CHECK (! link (0)); CHECK (link (1)); shot (*e, out.getChildFile ("coffee.png")); CHECK (link (2)); links::coffee = real; dynamic_cast<OrbitChopEditor&> (*e).showPage (0);
         }
         k.engine.select (0);
         for (int i = 0; i < 4; ++i) press ("-");
@@ -208,8 +209,8 @@ int main (int argc, char** argv)
         press (tr ("All")); CHECK (shows ("-4 반음")); press ("-"); CHECK (shows ("-5 반음")); press (tr ("This pad")); CHECK (shows ("1:  -4 반음"));      // moving all pads takes the single one along
         k.engine.select (1); CHECK (shows ("2:  -5 반음")); press (tr ("All")); press ("+"); pump (60);
         const auto v4 = k.engine.snapshot(); const double full = v4.slices[1].start;      // and it sounds like that: lower means longer
-        CHECK (std::abs (padchop::Engine::bounce (v4, {}, 0, k.settings())[0].size() / (full * std::exp2 (3 / 12.0)) - 1) < 0.01);
-        CHECK (std::abs (padchop::Engine::bounce (v4, {}, 1, k.settings())[0].size() / (full * std::exp2 (4 / 12.0)) - 1) < 0.01);
+        CHECK (std::abs (orbitchop::Engine::bounce (v4, {}, 0, k.settings())[0].size() / (full * std::exp2 (3 / 12.0)) - 1) < 0.01);
+        CHECK (std::abs (orbitchop::Engine::bounce (v4, {}, 1, k.settings())[0].size() / (full * std::exp2 (4 / 12.0)) - 1) < 0.01);
         k.set ("fine", 20); k.setPadPitch (0, -3.0); CHECK (std::abs (k.padPitch (k.engine.snapshot().slices[0]) + 3.0) < 1e-4); k.set ("fine", 0);
     }
     p.autoChop (0.5f); CHECK (p.engine.snapshot().count >= (int) hits.size()); p.equalChop (16); CHECK (p.engine.snapshot().count == 16);
