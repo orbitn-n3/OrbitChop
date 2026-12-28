@@ -1,0 +1,4 @@
+#!/bin/bash
+# macOS keeps a list of installed Audio Units; restarting its helper makes the new one show up without logging out.
+killall -9 AudioComponentRegistrar 2>/dev/null
+exit 0
