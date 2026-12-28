@@ -8,7 +8,7 @@ A free sampler for Logic Pro: play a track or a file, hit pads while it runs, an
 
 ![OrbitChop](screenshots/main-en.png)
 
-Use it with the mouse, any MIDI pads or keyboard, or best of all with an Akai MPC Studio 2 and **[MPC Studio 2 for Logic Pro](https://github.com/orbitn-n3/mpc-studio-2-logic)**. Then the MPC's buttons, jog wheel and display work with OrbitChop too.
+Use it with the mouse, any MIDI pads or keyboard, or best of all with an Akai MPC Studio 2 and **[MPC Studio 2 Control Surface for Logic Pro](https://github.com/orbitn-n3/mpc-studio-2-logic-pro-control-surface)**. Then the MPC's buttons, jog wheel and display work with OrbitChop too.
 
 > **This is a beta.** It has been used on one setup only: an Apple silicon Mac with macOS 26 and Logic Pro 13.0. If something is wrong on yours, please [open an issue](https://github.com/orbitn-n3/OrbitChop/issues).
 

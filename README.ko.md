@@ -8,7 +8,7 @@
 
 ![OrbitChop](screenshots/main-ko.png)
 
-마우스나 다른 MIDI 패드, 건반으로도 쓸 수 있습니다. Akai MPC Studio 2가 있다면 **[Logic Pro용 MPC Studio 2](https://github.com/orbitn-n3/mpc-studio-2-logic)** 와 함께 써 보세요. MPC의 버튼, 조그 휠, 화면까지 OrbitChop과 연결됩니다.
+마우스나 다른 MIDI 패드, 건반으로도 쓸 수 있습니다. Akai MPC Studio 2가 있다면 **[Logic Pro용 MPC Studio 2 컨트롤 서피스](https://github.com/orbitn-n3/mpc-studio-2-logic-pro-control-surface)** 와 함께 써 보세요. MPC의 버튼, 조그 휠, 화면까지 OrbitChop과 연결됩니다.
 
 > **베타입니다.** Apple 실리콘 Mac, macOS 26, Logic Pro 13.0 한 대에서만 직접 써 봤습니다. 문제가 있으면 [Issues](https://github.com/orbitn-n3/OrbitChop/issues)에 알려 주세요.
 
