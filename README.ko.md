@@ -1,8 +1,10 @@
-# OrbitChop
+# OrbitChop: Logic Pro용 샘플 찹 플러그인 (Mac)
 
 [English](README.md) · **한국어**
 
 [![커피 한 잔 사주기](https://img.shields.io/badge/%E2%98%95_%EC%BB%A4%ED%94%BC_%ED%95%9C_%EC%9E%94_%EC%82%AC%EC%A3%BC%EA%B8%B0-orbitn.n3-FFDD00?labelColor=333)](https://buymeacoffee.com/orbitn.n3)
+
+**사용 환경:** macOS 11 이상의 Logic Pro · **형식:** Audio Unit(AU) 악기 · **미지원:** Windows, VST
 
 음악을 틀어 놓고 패드를 치면 치는 순간마다 샘플이 잘리고, 바로 연주할 수 있는 Logic Pro용 무료 샘플러입니다.
 
@@ -12,11 +14,9 @@
 
 > **베타입니다.** Apple 실리콘 Mac, macOS 26, Logic Pro 13.0 한 대에서만 직접 써 봤습니다. 문제가 있으면 [Issues](https://github.com/orbitn-n3/OrbitChop/issues)에 알려 주세요.
 
-OrbitChop은 Audio Unit(AU) 플러그인입니다. VST 버전은 아직 없습니다.
-
 ## 설치
 
-macOS 11 이상, Apple 실리콘과 Intel을 지원하도록 만들었습니다.
+Apple 실리콘과 Intel Mac을 모두 지원하도록 만들었습니다.
 
 1. [Releases](https://github.com/orbitn-n3/OrbitChop/releases)에서 `OrbitChop-0.9.2.pkg`를 내려받습니다.
 2. 프로젝트를 저장하고 Logic Pro를 종료합니다.

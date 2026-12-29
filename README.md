@@ -1,8 +1,10 @@
-# OrbitChop
+# OrbitChop: Chopping Sampler Plug-in for Logic Pro (Mac)
 
 **English** · [한국어](README.ko.md)
 
 [![Buy me a coffee](https://img.shields.io/badge/%E2%98%95_Buy_me_a_coffee-orbitn.n3-FFDD00?labelColor=333)](https://buymeacoffee.com/orbitn.n3)
+
+**For:** Logic Pro on macOS 11 or later · **Format:** Audio Unit (AU) instrument · **Not available for:** Windows, VST
 
 A free sampler for Logic Pro: play a track or a file, hit pads while it runs, and every hit makes a chop you can play at once.
 
@@ -12,11 +14,9 @@ Use it with the mouse, any MIDI pads or keyboard, or best of all with an Akai MP
 
 > **This is a beta.** It has been used on one setup only: an Apple silicon Mac with macOS 26 and Logic Pro 13.0. If something is wrong on yours, please [open an issue](https://github.com/orbitn-n3/OrbitChop/issues).
 
-OrbitChop is an Audio Unit (AU). There is no VST version yet.
-
 ## Install
 
-Built for macOS 11 or later, Apple silicon and Intel.
+Built for both Apple silicon and Intel Macs.
 
 1. Download `OrbitChop-0.9.2.pkg` from [Releases](https://github.com/orbitn-n3/OrbitChop/releases).
 2. Save your project and quit Logic Pro.
